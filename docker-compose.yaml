@@ -1,0 +1,64 @@
+services:
+  gateway:
+    build: ./gateway
+    ports: ["8080:3000"]
+    environment:
+      SERVICE_NAME: gateway
+    depends_on: [identity-service, collaboration-service, notification-service]
+
+  identity-service:
+    build: ./identity-service
+    environment:
+      SERVICE_NAME: identity-service
+      DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
+    depends_on: [identity-db, rabbitmq]
+
+  collaboration-service:
+    build: ./collaboration-service
+    environment:
+      SERVICE_NAME: collaboration-service
+      DATABASE_URL: postgresql://collab:${COLLAB_DB_PASSWORD}@collab-db:5432/collab
+    depends_on: [collab-db, rabbitmq]
+
+  notification-service:
+    build: ./notification-service
+    environment:
+      SERVICE_NAME: notification-service
+      DATABASE_URL: postgresql://notification:${NOTIFICATION_DB_PASSWORD}@notification-db:5432/notification
+    depends_on: [notification-db, rabbitmq]
+
+  identity-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      POSTGRES_DB: identity
+    volumes: [identity-data:/var/lib/postgresql/data]
+
+  collab-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: collab
+      POSTGRES_PASSWORD: ${COLLAB_DB_PASSWORD}
+      POSTGRES_DB: collab
+    volumes: [collab-data:/var/lib/postgresql/data]
+
+  notification-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: notification
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
+      POSTGRES_DB: notification
+    volumes: [notification-data:/var/lib/postgresql/data]
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports: ["15672:15672"]
+
+volumes:
+  identity-data:
+  collab-data:
+  notification-data:
