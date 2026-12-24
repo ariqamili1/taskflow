@@ -4,6 +4,9 @@ services:
     ports: ["8080:3000"]
     environment:
       SERVICE_NAME: gateway
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      IDENTITY_URL: http://identity-service:3000
     depends_on: [identity-service, collaboration-service, notification-service]
 
   identity-service:
@@ -11,7 +14,13 @@ services:
     environment:
       SERVICE_NAME: identity-service
       DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
-    depends_on: [identity-db, rabbitmq]
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+    depends_on:
+      identity-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
 
   collaboration-service:
     build: ./collaboration-service
@@ -34,6 +43,11 @@ services:
       POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD}
       POSTGRES_DB: identity
     volumes: [identity-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U identity"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   collab-db:
     image: postgres:16-alpine
