@@ -6,6 +6,8 @@
     "start": "node src/index.js"
   },
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "http-proxy-middleware": "^2.0.12",
+    "jsonwebtoken": "^9.0.3"
   }
 }
