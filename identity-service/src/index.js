@@ -21,6 +21,7 @@ app.use("/auth", require("./routes/auth"));
 // Everything below also needs a verified user id from the gateway.
 app.use(requireUser);
 app.use("/workspaces", require("./routes/workspaces"));
+app.use("/invitations", require("./routes/invitations"));
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 

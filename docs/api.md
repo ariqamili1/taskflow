@@ -17,6 +17,9 @@
 | DELETE | /workspaces/:id/members/:userId | OWNER, ADMIN | Remove a member (admins only remove members)  |
 | POST   | /workspaces/:id/invitations     | OWNER, ADMIN | Invite by email (only OWNER can invite ADMIN) |
 | GET    | /workspaces/:id/invitations     | OWNER, ADMIN | List invitations                              |
+| GET    | /invitations                    | any user     | Pending invitations sent to my email          |
+| POST   | /invitations/:id/accept         | invited user | Join the workspace (seat limit enforced)      |
+| POST   | /invitations/:id/decline        | invited user | Decline the invitation                        |
 
 ## Security rules
 
@@ -25,3 +28,11 @@
 - Services reject calls without the internal token.
 - Not a member of a workspace: `404` (its existence is not revealed).
 - Wrong role: `403`.
+
+## Concurrency: the seat limit
+
+Accepting an invitation runs in one database transaction. The workspace row
+is locked with `SELECT ... FOR UPDATE`, then seats are counted and the
+membership is created. Concurrent accepts for the same workspace queue behind
+the lock, so with 1 free seat and 3 simultaneous accepts, exactly one gets
+`201` and the others get `409 Workspace is full`.

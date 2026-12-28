@@ -16,6 +16,7 @@ enum Role {
 enum InvitationStatus {
   PENDING
   ACCEPTED
+  DECLINED
 }
 
 model User {
