@@ -60,3 +60,14 @@ model Invitation {
   createdAt   DateTime         @default(now())
   workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
+
+model Outbox {
+  seq         Int       @id @default(autoincrement())
+  id          String    @unique @default(uuid())
+  type        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+
+  @@index([publishedAt, seq])
+}

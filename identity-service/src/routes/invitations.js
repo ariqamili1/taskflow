@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const prisma = require("../db");
 const { HttpError, asyncHandler } = require("../errors");
+const { addEvent } = require("../outbox");
 
 async function currentUser(userId) {
   const me = await prisma.user.findUnique({ where: { id: userId } });
@@ -8,7 +9,6 @@ async function currentUser(userId) {
   return me;
 }
 
-// Pending invitations addressed to the logged-in user's email.
 router.get(
   "/",
   asyncHandler(async (req, res) => {
@@ -36,13 +36,10 @@ router.post(
         throw new HttpError(404, "Invitation not found");
       }
 
-      // Row lock: accepts for the same workspace are processed one at a time.
       await tx.$queryRaw`
         SELECT id FROM "Workspace"
         WHERE id = ${invitation.workspaceId} FOR UPDATE`;
 
-      // Check and change the status in one step, so accept and decline
-      // can never both succeed.
       const claimed = await tx.invitation.updateMany({
         where: { id: invitation.id, status: "PENDING" },
         data: { status: "ACCEPTED" },
@@ -61,20 +58,25 @@ router.post(
         throw new HttpError(409, "Workspace is full");
       }
 
-      return tx.membership.create({
+      const created = await tx.membership.create({
         data: {
           workspaceId: invitation.workspaceId,
           userId: me.id,
           role: invitation.role,
         },
       });
+      await addEvent(tx, "member.joined", {
+        workspaceId: created.workspaceId,
+        userId: created.userId,
+        role: created.role,
+      });
+      return created;
     });
 
     res.status(201).json(membership);
   }),
 );
 
-// Decline: only a PENDING invitation addressed to me can change.
 router.post(
   "/:id/decline",
   asyncHandler(async (req, res) => {

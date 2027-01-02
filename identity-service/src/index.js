@@ -1,9 +1,10 @@
 const express = require("express");
 const { HttpError } = require("./errors");
 const { internalOnly, requireUser } = require("./middleware");
+const { startRelay } = require("./relay");
 
-if (!process.env.JWT_SECRET || !process.env.INTERNAL_TOKEN) {
-  throw new Error("JWT_SECRET and INTERNAL_TOKEN must be set");
+for (const name of ["JWT_SECRET", "INTERNAL_TOKEN", "RABBITMQ_URL"]) {
+  if (!process.env[name]) throw new Error(`${name} must be set`);
 }
 
 const app = express();
@@ -14,11 +15,9 @@ app.use(express.json());
 
 app.get("/health", (req, res) => res.json({ service: SERVICE, status: "ok" }));
 
-// Everything below only accepts calls that come through the gateway.
 app.use(internalOnly);
 app.use("/auth", require("./routes/auth"));
 
-// Everything below also needs a verified user id from the gateway.
 app.use(requireUser);
 app.use("/workspaces", require("./routes/workspaces"));
 app.use("/invitations", require("./routes/invitations"));
@@ -40,3 +39,4 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => console.log(`${SERVICE} listening on ${PORT}`));
+startRelay();
