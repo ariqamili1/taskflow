@@ -1,0 +1,32 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+// Local copy of Identity's memberships, built from events.
+model Membership {
+  workspaceId String
+  userId      String
+  role        Role
+
+  @@id([workspaceId, userId])
+  @@map("memberships")
+}
+
+// Inbox: IDs of events that were already applied.
+model ProcessedMessage {
+  id          String   @id
+  processedAt DateTime @default(now())
+
+  @@map("processed_messages")
+}
