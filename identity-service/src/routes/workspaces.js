@@ -3,6 +3,7 @@ const { z } = require("zod");
 const prisma = require("../db");
 const { HttpError, asyncHandler } = require("../errors");
 const { validate, requireRole } = require("../middleware");
+const { addEvent } = require("../outbox");
 
 const createSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -14,17 +15,24 @@ const inviteSchema = z.object({
 });
 
 // Create a workspace. The creator becomes OWNER.
-// The nested create runs as one atomic operation.
 router.post(
   "/",
   validate(createSchema),
   asyncHandler(async (req, res) => {
-    const workspace = await prisma.workspace.create({
-      data: {
-        name: req.body.name,
-        ownerId: req.userId,
-        memberships: { create: { userId: req.userId, role: "OWNER" } },
-      },
+    const workspace = await prisma.$transaction(async (tx) => {
+      const created = await tx.workspace.create({
+        data: {
+          name: req.body.name,
+          ownerId: req.userId,
+          memberships: { create: { userId: req.userId, role: "OWNER" } },
+        },
+      });
+      await addEvent(tx, "member.joined", {
+        workspaceId: created.id,
+        userId: req.userId,
+        role: "OWNER",
+      });
+      return created;
     });
     res.status(201).json(workspace);
   }),
@@ -43,7 +51,7 @@ router.get(
   }),
 );
 
-// Members and seat usage. Any member of the workspace can see this.
+// Members and seat usage.
 router.get(
   "/:id/members",
   requireRole(),
@@ -68,8 +76,7 @@ router.get(
   }),
 );
 
-// Remove a member. Owner removes anyone except the owner.
-// An Admin can only remove Members.
+// Remove a member.
 router.delete(
   "/:id/members/:userId",
   requireRole("OWNER", "ADMIN"),
@@ -89,12 +96,22 @@ router.delete(
     if (target.role === "ADMIN" && req.membership.role !== "OWNER") {
       throw new HttpError(403, "Only the owner can remove an admin");
     }
-    await prisma.membership.delete({ where: { id: target.id } });
+
+    await prisma.$transaction(async (tx) => {
+      const deleted = await tx.membership.deleteMany({
+        where: { id: target.id },
+      });
+      if (deleted.count === 0) throw new HttpError(404, "Member not found");
+      await addEvent(tx, "member.removed", {
+        workspaceId: target.workspaceId,
+        userId: target.userId,
+      });
+    });
     res.status(204).end();
   }),
 );
 
-// Send an invitation. Owner or Admin; only the Owner can invite admins.
+// Send an invitation.
 router.post(
   "/:id/invitations",
   requireRole("OWNER", "ADMIN"),
@@ -109,10 +126,7 @@ router.post(
     if (user) {
       const existing = await prisma.membership.findUnique({
         where: {
-          workspaceId_userId: {
-            workspaceId: req.params.id,
-            userId: user.id,
-          },
+          workspaceId_userId: { workspaceId: req.params.id, userId: user.id },
         },
       });
       if (existing) throw new HttpError(409, "Already a member");
@@ -135,7 +149,7 @@ router.post(
   }),
 );
 
-// Invitations of this workspace. Owner or Admin.
+// Invitations of this workspace.
 router.get(
   "/:id/invitations",
   requireRole("OWNER", "ADMIN"),
