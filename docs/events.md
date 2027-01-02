@@ -20,3 +20,10 @@ The relay assumes a single Identity instance.
 Delivery is at-least-once. Collaboration saves the event id and applies the
 change in one transaction, then acknowledges. Duplicate ids are skipped.
 Temporary failures are retried; invalid messages go to `taskflow.dead`.
+
+## Task events
+
+| Event               | Published by  | Data                                            | Consumer queue      |
+| ------------------- | ------------- | ----------------------------------------------- | ------------------- |
+| task.assigned       | Collaboration | workspaceId, taskId, title, assigneeId, actorId | notification.events |
+| task.status_changed | Collaboration | same, plus status                               | notification.events |

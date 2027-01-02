@@ -1,6 +1,7 @@
 const amqp = require("amqplib");
 const { z } = require("zod");
 const prisma = require("./db");
+const { lockWorkspace } = require("./access");
 
 const EXCHANGE = "taskflow.events";
 const DEAD_EXCHANGE = "taskflow.dlx";
@@ -21,7 +22,6 @@ const eventSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-// The inbox entry and the change are saved in the same transaction.
 async function apply(event) {
   await prisma.$transaction(async (tx) => {
     const inbox = await tx.processedMessage.createMany({
@@ -34,14 +34,30 @@ async function apply(event) {
     }
 
     const { workspaceId, userId, role } = event.data;
+    await lockWorkspace(tx, workspaceId);
+
     if (event.type === "member.joined") {
       await tx.membership.upsert({
         where: { workspaceId_userId: { workspaceId, userId } },
         create: { workspaceId, userId, role },
         update: { role },
       });
+      const open = await tx.project.findMany({
+        where: { workspaceId, isOpen: true },
+      });
+      await tx.projectMember.createMany({
+        data: open.map((p) => ({ projectId: p.id, userId })),
+        skipDuplicates: true,
+      });
     } else {
       await tx.membership.deleteMany({ where: { workspaceId, userId } });
+      await tx.projectMember.deleteMany({
+        where: { userId, project: { workspaceId } },
+      });
+      await tx.task.updateMany({
+        where: { assigneeId: userId, project: { workspaceId } },
+        data: { assigneeId: null, version: { increment: 1 } },
+      });
     }
     console.log(`Applied ${event.type} for user ${userId}`);
   });
@@ -60,7 +76,6 @@ async function handle(channel, msg) {
     await apply(event);
     channel.ack(msg);
   } catch (err) {
-    // Probably temporary (database down): wait, then put it back.
     console.error("Processing failed, will retry:", err.message);
     await new Promise((resolve) => setTimeout(resolve, 5000));
     channel.nack(msg, false, true);
@@ -82,14 +97,12 @@ async function startConsumer() {
     await channel.assertExchange(DEAD_EXCHANGE, "fanout", { durable: true });
     await channel.assertQueue("taskflow.dead", { durable: true });
     await channel.bindQueue("taskflow.dead", DEAD_EXCHANGE, "");
-    // Must match the settings used by Identity's relay.
     await channel.assertQueue(QUEUE, {
       durable: true,
       deadLetterExchange: DEAD_EXCHANGE,
     });
     await channel.bindQueue(QUEUE, EXCHANGE, "member.*");
 
-    // One message at a time keeps events in order.
     await channel.prefetch(1);
     await channel.consume(QUEUE, (msg) => {
       if (!msg) return connection.close().catch(() => {});
@@ -98,7 +111,6 @@ async function startConsumer() {
     console.log(`Consuming ${QUEUE}`);
   } catch (err) {
     console.error("Consumer start failed:", err.message);
-    // Closing triggers the "close" handler, which reconnects.
     if (connection) connection.close().catch(() => {});
     else setTimeout(startConsumer, 3000);
   }

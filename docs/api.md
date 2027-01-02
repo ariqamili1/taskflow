@@ -36,3 +36,15 @@ is locked with `SELECT ... FOR UPDATE`, then seats are counted and the
 membership is created. Concurrent accepts for the same workspace queue behind
 the lock, so with 1 free seat and 3 simultaneous accepts, exactly one gets
 `201` and the others get `409 Workspace is full`.
+
+## Projects and tasks
+
+| Method | Path                   | Who            | Description                           |
+| ------ | ---------------------- | -------------- | ------------------------------------- |
+| POST   | /projects              | OWNER, ADMIN   | Create a project                      |
+| GET    | /projects?workspaceId= | member         | Projects I belong to                  |
+| POST   | /projects/:id/members  | OWNER, ADMIN   | Add a member to a project             |
+| GET    | /projects/:id/tasks    | project member | List tasks                            |
+| POST   | /projects/:id/tasks    | project member | Create a task (needs Idempotency-Key) |
+| PATCH  | /tasks/:id             | project member | Edit (needs current `version`)        |
+| POST   | /tasks/:id/claim       | project member | Claim (needs Idempotency-Key)         |
