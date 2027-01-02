@@ -6,6 +6,10 @@
     "start": "node src/index.js"
   },
   "dependencies": {
-    "express": "^4.19.2"
+    "@prisma/client": "^5.22.0",
+    "amqplib": "^2.4.6",
+    "express": "^4.19.2",
+    "prisma": "^5.22.0",
+    "zod": "^3.25.76"
   }
 }
