@@ -28,7 +28,12 @@ services:
     environment:
       SERVICE_NAME: collaboration-service
       DATABASE_URL: postgresql://collab:${COLLAB_DB_PASSWORD}@collab-db:5432/collab
-    depends_on: [collab-db, rabbitmq]
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+    depends_on:
+      collab-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
 
   notification-service:
     build: ./notification-service
@@ -57,6 +62,11 @@ services:
       POSTGRES_PASSWORD: ${COLLAB_DB_PASSWORD}
       POSTGRES_DB: collab
     volumes: [collab-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   notification-db:
     image: postgres:16-alpine
