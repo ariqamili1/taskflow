@@ -1,6 +1,7 @@
 services:
   gateway:
     build: ./gateway
+    restart: unless-stopped
     ports: ["8080:3000"]
     environment:
       SERVICE_NAME: gateway
@@ -8,10 +9,12 @@ services:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       IDENTITY_URL: http://identity-service:3000
       COLLAB_URL: http://collaboration-service:3000
+      NOTIFICATION_URL: http://notification-service:3000
     depends_on: [identity-service, collaboration-service, notification-service]
 
   identity-service:
     build: ./identity-service
+    restart: unless-stopped
     environment:
       SERVICE_NAME: identity-service
       DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
@@ -26,6 +29,7 @@ services:
 
   collaboration-service:
     build: ./collaboration-service
+    restart: unless-stopped
     environment:
       SERVICE_NAME: collaboration-service
       DATABASE_URL: postgresql://collab:${COLLAB_DB_PASSWORD}@collab-db:5432/collab
@@ -39,13 +43,21 @@ services:
 
   notification-service:
     build: ./notification-service
+    restart: unless-stopped
     environment:
       SERVICE_NAME: notification-service
       DATABASE_URL: postgresql://notification:${NOTIFICATION_DB_PASSWORD}@notification-db:5432/notification
-    depends_on: [notification-db, rabbitmq]
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+    depends_on:
+      notification-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
 
   identity-db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: identity
       POSTGRES_PASSWORD: ${IDENTITY_DB_PASSWORD}
@@ -59,6 +71,7 @@ services:
 
   collab-db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: collab
       POSTGRES_PASSWORD: ${COLLAB_DB_PASSWORD}
@@ -72,14 +85,21 @@ services:
 
   notification-db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: notification
       POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD}
       POSTGRES_DB: notification
     volumes: [notification-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notification"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    restart: unless-stopped
     hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}

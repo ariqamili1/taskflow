@@ -2,12 +2,14 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const { createProxyMiddleware } = require("http-proxy-middleware");
 
-for (const name of [
+const REQUIRED = [
   "JWT_SECRET",
   "INTERNAL_TOKEN",
   "IDENTITY_URL",
   "COLLAB_URL",
-]) {
+  "NOTIFICATION_URL",
+];
+for (const name of REQUIRED) {
   if (!process.env[name]) throw new Error(`${name} must be set`);
 }
 
@@ -48,12 +50,14 @@ const proxyTo = (target) =>
 
 const identity = proxyTo(process.env.IDENTITY_URL);
 const collaboration = proxyTo(process.env.COLLAB_URL);
+const notification = proxyTo(process.env.NOTIFICATION_URL);
 
 app.use("/auth", identity);
 app.use("/workspaces", authenticate, identity);
 app.use("/invitations", authenticate, identity);
 app.use("/projects", authenticate, collaboration);
 app.use("/tasks", authenticate, collaboration);
+app.use("/notifications", authenticate, notification);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 
