@@ -9,7 +9,14 @@ Exchange: `taskflow.events` (topic, durable)
 
 Message format: `{ id, type, occurredAt, data }`
 
+## Publishing (outbox)
+
 Events are written to the Outbox table in the same transaction as the change.
 A relay publishes them and marks them sent after the broker confirms.
-Delivery is at-least-once, so consumers must skip duplicate `id`s.
 The relay assumes a single Identity instance.
+
+## Consuming (inbox)
+
+Delivery is at-least-once. Collaboration saves the event id and applies the
+change in one transaction, then acknowledges. Duplicate ids are skipped.
+Temporary failures are retried; invalid messages go to `taskflow.dead`.
