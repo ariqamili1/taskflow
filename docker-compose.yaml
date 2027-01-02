@@ -16,6 +16,7 @@ services:
       DATABASE_URL: postgresql://identity:${IDENTITY_DB_PASSWORD}@identity-db:5432/identity
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
     depends_on:
       identity-db:
         condition: service_healthy
@@ -67,12 +68,15 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management-alpine
+    hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     ports: ["15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
 
 volumes:
   identity-data:
   collab-data:
   notification-data:
+  rabbitmq-data:
