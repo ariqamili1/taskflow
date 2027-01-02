@@ -2,22 +2,21 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const { createProxyMiddleware } = require("http-proxy-middleware");
 
-if (!process.env.JWT_SECRET || !process.env.INTERNAL_TOKEN) {
-  throw new Error("JWT_SECRET and INTERNAL_TOKEN must be set");
-}
-if (!process.env.IDENTITY_URL) {
-  throw new Error("IDENTITY_URL must be set");
+for (const name of [
+  "JWT_SECRET",
+  "INTERNAL_TOKEN",
+  "IDENTITY_URL",
+  "COLLAB_URL",
+]) {
+  if (!process.env[name]) throw new Error(`${name} must be set`);
 }
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const SERVICE = process.env.SERVICE_NAME || "gateway";
 
-// Do not add express.json() here: the proxy must forward the raw body.
-
 app.get("/health", (req, res) => res.json({ service: SERVICE, status: "ok" }));
 
-// Verifies the JWT and remembers the user id it contains.
 function authenticate(req, res, next) {
   const [type, token] = (req.headers.authorization || "").split(" ");
   if (type !== "Bearer" || !token) {
@@ -31,26 +30,30 @@ function authenticate(req, res, next) {
   }
 }
 
-const identityProxy = createProxyMiddleware({
-  target: process.env.IDENTITY_URL,
-  changeOrigin: true,
-  onProxyReq: (proxyReq, req) => {
-    // Never trust a user id sent by the client: drop it, then set the verified one.
-    proxyReq.removeHeader("x-user-id");
-    if (req.userId) proxyReq.setHeader("x-user-id", req.userId);
-    // Only the gateway knows this token, so services reject direct calls.
-    proxyReq.setHeader("x-internal-token", process.env.INTERNAL_TOKEN);
-  },
-  onError: (err, req, res) => {
-    console.error("Proxy error:", err.message);
-    res.writeHead(502, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Service unavailable" }));
-  },
-});
+const proxyTo = (target) =>
+  createProxyMiddleware({
+    target,
+    changeOrigin: true,
+    onProxyReq: (proxyReq, req) => {
+      proxyReq.removeHeader("x-user-id");
+      if (req.userId) proxyReq.setHeader("x-user-id", req.userId);
+      proxyReq.setHeader("x-internal-token", process.env.INTERNAL_TOKEN);
+    },
+    onError: (err, req, res) => {
+      console.error("Proxy error:", err.message);
+      res.writeHead(502, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Service unavailable" }));
+    },
+  });
 
-app.use("/auth", identityProxy); // public: register and login
-app.use("/workspaces", authenticate, identityProxy); // needs a valid JWT
-app.use("/invitations", authenticate, identityProxy); // needs a valid JWT
+const identity = proxyTo(process.env.IDENTITY_URL);
+const collaboration = proxyTo(process.env.COLLAB_URL);
+
+app.use("/auth", identity);
+app.use("/workspaces", authenticate, identity);
+app.use("/invitations", authenticate, identity);
+app.use("/projects", authenticate, collaboration);
+app.use("/tasks", authenticate, collaboration);
 
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 

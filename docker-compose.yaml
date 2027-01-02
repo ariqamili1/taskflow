@@ -7,6 +7,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       IDENTITY_URL: http://identity-service:3000
+      COLLAB_URL: http://collaboration-service:3000
     depends_on: [identity-service, collaboration-service, notification-service]
 
   identity-service:
@@ -28,6 +29,7 @@ services:
     environment:
       SERVICE_NAME: collaboration-service
       DATABASE_URL: postgresql://collab:${COLLAB_DB_PASSWORD}@collab-db:5432/collab
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
     depends_on:
       collab-db:
